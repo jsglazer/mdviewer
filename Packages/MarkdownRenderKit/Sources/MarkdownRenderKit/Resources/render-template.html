@@ -3,39 +3,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="highlight-github.min.css">
 <link rel="stylesheet" href="katex.min.css">
 <script src="markdown-it.min.js"></script>
 <script src="highlight.min.js"></script>
 <script src="katex.min.js"></script>
 <style>
+/* DevStyle (https://github.com/jsglazer/devstyle): mdview's own styles sit in the app-base layer
+   and take their colours and fonts from the active profile's --ds-* tokens, which the app injects
+   into the ds-profile layer above them. Custom CSS from Settings is unlayered, so it wins over
+   both. Every token has a fallback (the old light look), used where no profile is injected
+   (the off-screen print/PDF view). */
+@layer app-base, ds-profile, app-override, user;
+@layer app-base {
   :root {
-    --bg: #ffffff;
-    --fg: #1a1a1a;
-    --code-bg: #f6f8fa;
-    --border: #d0d7de;
-    --link: #0969da;
-    --blockquote-border: #d0d7de;
-    --blockquote-fg: #57606a;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1117;
-      --fg: #e6edf3;
-      --code-bg: #161b22;
-      --border: #30363d;
-      --link: #58a6ff;
-      --blockquote-border: #3d444d;
-      --blockquote-fg: #9198a1;
-    }
+    --bg: var(--ds-bg, #ffffff);
+    --fg: var(--ds-fg, #1a1a1a);
+    --code-bg: var(--ds-panel, #f6f8fa);
+    --border: var(--ds-border, #d0d7de);
+    --link: var(--ds-link, #0969da);
+    --blockquote-border: var(--ds-border, #d0d7de);
+    --blockquote-fg: var(--ds-muted, #57606a);
+    --prose-font: var(--ds-prose-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif);
+    --heading-font: var(--ds-heading-font, inherit);
+    --mono-font: var(--ds-mono-font, "SF Mono", Menlo, Monaco, Consolas, monospace);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     background: var(--bg);
     color: var(--fg);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-    font-size: 16px;
-    line-height: 1.6;
+    font-family: var(--prose-font);
+    font-size: var(--ds-prose-size, 16px);
+    line-height: var(--ds-prose-line-height, 1.6);
   }
   #content {
     padding: 16px 24px 80px;
@@ -44,6 +42,7 @@
     margin: 1.5em 0 0.5em;
     line-height: 1.25;
     font-weight: 600;
+    font-family: var(--heading-font);
   }
   h1 { font-size: 2em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
   h2 { font-size: 1.5em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
@@ -64,7 +63,7 @@
   code {
     background: var(--code-bg);
     border-radius: 4px;
-    font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    font-family: var(--mono-font);
     font-size: 0.875em;
     padding: 0.2em 0.4em;
   }
@@ -169,26 +168,21 @@
     mark { background: rgba(255, 200, 0, 0.35); }
   }
   mark.find-result {
-    background: rgba(255, 200, 0, 0.45);
+    background: var(--ds-search-match, rgba(255, 200, 0, 0.45));
     color: inherit;
     border-radius: 2px;
     padding: 0 1px;
   }
   mark.find-result.active {
-    background: rgba(0, 220, 220, 0.65);
-    outline: 1px solid rgba(0, 180, 180, 0.8);
+    background: var(--ds-search-current, rgba(0, 220, 220, 0.65));
+    outline: 1px solid var(--ds-focus-ring, rgba(0, 180, 180, 0.8));
   }
-  @media (prefers-color-scheme: dark) {
-    mark.find-result { background: rgba(180, 130, 0, 0.55); }
-    mark.find-result.active { background: rgba(0, 200, 200, 0.65); outline-color: rgba(0, 180, 180, 0.9); }
-  }
-  /* Heading line highlight when its Outline entry is clicked.
-     Uses #bdffd9 — the same colour the Outline uses for the current entry.
-     Dark text is forced so the light-green fill stays readable in dark mode. */
+  /* Heading line highlight when its Outline entry is clicked: the profile's sync flash
+     colour (the Outline marks its current entry with the profile's accent-soft). */
   h1.md-heading-active, h2.md-heading-active, h3.md-heading-active,
   h4.md-heading-active, h5.md-heading-active, h6.md-heading-active {
-    background: #bdffd9;
-    color: #1a1a1a;
+    background: var(--ds-sync, #bdffd9);
+    color: inherit;
     border-radius: 4px;
     transition: background-color 0.4s ease, color 0.4s ease;
   }
@@ -202,17 +196,32 @@
     text-align: right;
     margin-left: -3.5em;
     margin-right: 1em;
-    color: #aaa;
+    color: var(--ds-gutter-fg, #aaa);
     font-size: 0.78em;
-    font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    font-family: var(--mono-font);
     user-select: none;
     pointer-events: none;
     vertical-align: top;
     line-height: 2.05;
   }
-  @media (prefers-color-scheme: dark) {
-    .line-num { color: #555; }
-  }
+  /* Code highlighting (highlight.js classes), coloured by the profile's syntax tokens; the
+     fallbacks are highlight.js's GitHub light theme, which this replaces. */
+  .hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-template-tag,
+  .hljs-template-variable, .hljs-type, .hljs-variable.language_ { color: var(--ds-syn-keyword, #d73a49); }
+  .hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_ { color: var(--ds-syn-env, #6f42c1); }
+  .hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator,
+  .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable { color: var(--ds-syn-number, #005cc5); }
+  .hljs-meta .hljs-string, .hljs-regexp, .hljs-string { color: var(--ds-syn-math, #032f62); }
+  .hljs-built_in, .hljs-symbol { color: var(--ds-syn-atom, #e36209); }
+  .hljs-code, .hljs-comment, .hljs-formula { color: var(--ds-syn-comment, #6a737d); }
+  .hljs-name, .hljs-quote, .hljs-selector-pseudo, .hljs-selector-tag { color: var(--ds-syn-meta, #22863a); }
+  .hljs-subst { color: var(--fg); }
+  .hljs-section { color: var(--ds-syn-heading, #005cc5); font-weight: 700; }
+  .hljs-bullet { color: var(--ds-syn-bracket, #735c0f); }
+  .hljs-emphasis { font-style: italic; }
+  .hljs-strong { font-weight: 700; }
+  .hljs-addition { color: var(--ds-success, #22863a); }
+  .hljs-deletion { color: var(--ds-error, #b31d28); }
   /* ── Print mode ──────────────────────────────────────────────────────────
      Applied only to the off-screen WebView that generates print / PDF output.
      Forces the light palette (ink on white), drops the on-screen chrome the
@@ -258,6 +267,7 @@
     h1, h2, h3, h4, h5, h6 { break-after: avoid; page-break-after: avoid; }
     p, li, blockquote { orphans: 2; widows: 2; }
   }
+}
 </style>
 </head>
 <body>

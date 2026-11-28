@@ -16,9 +16,15 @@ let package = Package(
     products: [
         .library(name: "MarkdownRenderKit", targets: ["MarkdownRenderKit"])
     ],
+    dependencies: [
+        // Shared look for all my apps (https://github.com/jsglazer/devstyle): style profiles
+        // for the preview and editor, and the app's Style Profile menu and Settings section.
+        .package(url: "https://github.com/jsglazer/devstyle", exact: "1.0.5")
+    ],
     targets: [
         .target(
             name: "MarkdownRenderKit",
+            dependencies: [.product(name: "DevStyleKit", package: "devstyle")],
             resources: [.copy("Resources")],
             swiftSettings: [
                 // Match the app targets: UI code, main-actor by default.

@@ -24,6 +24,9 @@ struct mdviewApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: mdviewDocument()) { config in
             ContentView(document: config.$document, fileURL: config.fileURL)
+                // DevStyle: the profile for the window's appearance, and the window takes that
+                // profile's own appearance (one profile picked for both modes)
+                .devStyle(MDStyle.store, requested: nil)
         }
         .commands {
             EditingCommands()
@@ -97,6 +100,14 @@ struct mdviewApp: App {
                     NotificationCenter.default.post(name: .mdviewShowCSS, object: nil)
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+
+                Divider()
+
+                // DevStyle: every profile, light and dark in one list (custom ones too), the
+                // one showing checked; picking one shows it in both light and dark mode. While
+                // "Follow shared style" is on this changes the style for every app that follows
+                // it. Settings ▸ Style picks a separate light and dark profile.
+                DSStyleProfileMenu(store: MDStyle.store)
 
                 Divider()
 

@@ -1,3 +1,4 @@
+import MarkdownRenderKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -44,8 +45,10 @@ struct SettingsView: View {
                 Toggle("Soft wrap long lines", isOn: $lineWrapping)
             }
 
+            DSStyleSettingsSection(store: MDStyle.store, appName: "mdview")
+
             Section("Custom CSS") {
-                Text("Applied on top of the default document styles.")
+                Text("Applied on top of the style profile, in the preview only.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

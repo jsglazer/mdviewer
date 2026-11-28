@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct TOCView: View {
+    @Environment(\.dsTheme) private var theme
     let items: [TOCItem]
     var activeChain: [String] = []  // [0] = current (deepest), last = root ancestor
     let onSelect: (String) -> Void
@@ -81,7 +82,7 @@ public struct TOCView: View {
                 }
             }
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(theme.color("panel"))
         .onAppear {
             collapsed = Set(items.filter { hasChildren($0) }.map(\.id))
             if selectedID == nil { selectedID = currentID ?? items.first?.id }
@@ -117,7 +118,7 @@ public struct TOCView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(theme.color("panel"))
     }
 
     private var visibleItems: [TOCItem] {
@@ -220,10 +221,10 @@ public struct TOCView: View {
     }
 }
 
-private let tocCurrentColor = Color(red: 189 / 255, green: 1.0, blue: 217 / 255)  // #bdffd9
-private let tocRootColor = Color(red: 80 / 255, green: 190 / 255, blue: 230 / 255)  // #50bee6
-
+/// Outline rows: the current heading takes the DevStyle profile's `selection` colour and its
+/// top-level ancestor the profile's `accent-soft`.
 private struct TOCRow: View {
+    @Environment(\.dsTheme) private var theme
     let item: TOCItem
     let isCollapsed: Bool
     let isCollapsible: Bool
@@ -237,13 +238,13 @@ private struct TOCRow: View {
     private var indent: CGFloat { CGFloat((item.level - 1) * 12) }
 
     private var rowBackground: Color {
-        if isCurrent { return tocCurrentColor }
-        if isRoot { return tocRootColor }
+        if isCurrent { return theme.color("selection") }
+        if isRoot { return theme.color("accent-soft") }
         return Color.clear
     }
 
     private var selectionColor: Color {
-        isFocused ? Color.accentColor : Color.secondary
+        isFocused ? theme.color("accent") : Color.secondary
     }
 
     var body: some View {

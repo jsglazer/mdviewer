@@ -8,6 +8,8 @@ struct ContentView: View {
     let fileURL: URL?
 
     @AppStorage("customCSS") private var customCSS: String = ""
+    /// The DevStyle profile for this window's appearance (see `MDStyle`).
+    @Environment(\.dsTheme) private var dsTheme
     @AppStorage(EditorSettings.Key.fontFamily) private var fontFamily = EditorSettings
         .defaultFontFamily
     @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.defaultFontSize
@@ -118,6 +120,7 @@ struct ContentView: View {
                 text = process(document.text)
             }
             .onChange(of: editorOptions) { _, options in model.editor?.setOptions(options) }
+            .onChange(of: dsTheme.profile.css, initial: true) { _, css in model.profileCSS = css }
             .onChange(of: fileURL) { _, url in model.fileURL = url }
             .onChange(of: model.previewFindRequest) { _, _ in
                 showFind = true
@@ -166,7 +169,8 @@ struct ContentView: View {
             onHeadingsUpdated: { tocItems = $0 },
             onActiveHeadingsChanged: { activeHeadingChain = $0 },
             onTopLineChanged: { model.previewScrolled(to: $0) },
-            keepsSourceLineOnRender: model.layout.showsEditor
+            keepsSourceLineOnRender: model.layout.showsEditor,
+            profileCSS: dsTheme.profile.css
         )
         // The image scheme handler is bound to the folder when the WebView is made, so
         // a first save (Untitled → file) needs a fresh preview.
@@ -303,7 +307,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color(NSColor.windowBackgroundColor))
+        .background(dsTheme.color("panel"))
         .overlay(Divider(), alignment: .bottom)
     }
 
@@ -340,10 +344,10 @@ struct ContentView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color(NSColor.textBackgroundColor))
+        .background(dsTheme.color("raised"))
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(
-            RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.5), lineWidth: 1))
+            RoundedRectangle(cornerRadius: 6).stroke(dsTheme.color("focus-ring"), lineWidth: 1))
     }
 
     // MARK: - Find logic

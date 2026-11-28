@@ -166,6 +166,8 @@ public struct MarkdownView: NSViewRepresentable {
     let customCSS: String
     let showLineNumbers: Bool
     var baseDir: URL?
+    /// The active DevStyle profile's CSS (injected into the `ds-profile` cascade layer).
+    var profileCSS: String = ""
     var onHeadingsUpdated: ([TOCItem]) -> Void = { _ in }
     var onActiveHeadingsChanged: ([String]) -> Void = { _ in }
     /// When set, the preview reports the fractional source line at the top of the
@@ -186,8 +188,10 @@ public struct MarkdownView: NSViewRepresentable {
         onHeadingsUpdated: @escaping ([TOCItem]) -> Void = { _ in },
         onActiveHeadingsChanged: @escaping ([String]) -> Void = { _ in },
         onTopLineChanged: ((Double) -> Void)? = nil,
-        keepsSourceLineOnRender: Bool = false
+        keepsSourceLineOnRender: Bool = false,
+        profileCSS: String = ""
     ) {
+        self.profileCSS = profileCSS
         self.markdown = markdown
         self.controller = controller
         self.autoScrollMode = autoScrollMode
@@ -216,6 +220,12 @@ public struct MarkdownView: NSViewRepresentable {
             config.setURLSchemeHandler(
                 ImageSchemeHandler(baseDir: baseDir), forURLScheme: ImageSchemeHandler.scheme)
         }
+        // the profile is in place before the page first renders
+        if !profileCSS.isEmpty {
+            config.userContentController.addUserScript(DSWebInjector.userScript(css: profileCSS))
+        }
+        context.coordinator.profileCSS = profileCSS
+        context.coordinator.lastAppliedProfileCSS = profileCSS
         let webView = MarkdownWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
@@ -236,8 +246,13 @@ public struct MarkdownView: NSViewRepresentable {
         coordinator.keepsSourceLineOnRender = keepsSourceLineOnRender
         coordinator.pendingMarkdown = markdown
         coordinator.customCSS = customCSS
+        coordinator.profileCSS = profileCSS
 
         guard coordinator.isLoaded else { return }
+
+        if profileCSS != coordinator.lastAppliedProfileCSS {
+            coordinator.doApplyProfile(profileCSS)
+        }
 
         if markdown != coordinator.lastRenderedMarkdown {
             coordinator.render(markdown)
@@ -261,6 +276,8 @@ public struct MarkdownView: NSViewRepresentable {
         var lastRenderedMarkdown = ""
         var lastAppliedCSS = ""
         var customCSS = ""
+        var lastAppliedProfileCSS = ""
+        var profileCSS = ""
         var lastLineNumbers = false
         var autoScrollMode: AutoScrollMode = .none
         var onHeadingsUpdated: ([TOCItem]) -> Void = { _ in }
@@ -276,6 +293,7 @@ public struct MarkdownView: NSViewRepresentable {
         // swiftlint:disable:next implicitly_unwrapped_optional - WKNavigationDelegate's exact @objc signature; `WKNavigation?` would silently stop the callback
         public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isLoaded = true
+            if profileCSS != lastAppliedProfileCSS { doApplyProfile(profileCSS) }
             render(pendingMarkdown)
             if !customCSS.isEmpty { doApplyCSS(customCSS) }
         }
@@ -365,6 +383,13 @@ public struct MarkdownView: NSViewRepresentable {
 
         func doScrollToBottom() {
             webView?.evaluateJavaScript("window.scrollToBottom()", completionHandler: nil)
+        }
+
+        /// Swap in another DevStyle profile (a new pick, a light/dark switch, an edited file).
+        func doApplyProfile(_ css: String) {
+            lastAppliedProfileCSS = css
+            guard let webView else { return }
+            DSWebInjector.apply(css: css, to: webView)
         }
 
         func doApplyCSS(_ css: String) {

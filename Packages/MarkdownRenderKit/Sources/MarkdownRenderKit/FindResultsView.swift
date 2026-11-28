@@ -1,6 +1,7 @@
 import SwiftUI
 
 public struct FindResultsView: View {
+    @Environment(\.dsTheme) private var theme
     let results: [FindResult]
     @Binding var selectedIndex: Int?
     let onSelect: (Int) -> Void
@@ -12,8 +13,6 @@ public struct FindResultsView: View {
         self._selectedIndex = selectedIndex
         self.onSelect = onSelect
     }
-
-    private static let highlightColor = Color.cyan.opacity(0.35)
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -33,7 +32,7 @@ public struct FindResultsView: View {
                                 FindRow(
                                     result: result,
                                     isSelected: selectedIndex == result.id,
-                                    highlightColor: Self.highlightColor,
+                                    highlightColor: theme.color("search-current"),
                                     onSelect: {
                                         selectedIndex = result.id
                                         onSelect(result.id)
@@ -55,7 +54,7 @@ public struct FindResultsView: View {
                 }
             }
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(theme.color("panel"))
         .onChange(of: results) { _, _ in selectedIndex = nil }
     }
 
@@ -72,7 +71,7 @@ public struct FindResultsView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(theme.color("panel"))
     }
 }
 

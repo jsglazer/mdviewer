@@ -59,10 +59,17 @@ public final class EditorController: NSObject {
     /// A focus request that arrived before the page loaded or the view joined a window.
     private var wantsFocus = false
     private var options: EditorOptions
+    /// The active DevStyle profile's CSS (injected into the `ds-profile` cascade layer).
+    private var profileCSS: String
 
-    public init(options: EditorOptions) {
+    public init(options: EditorOptions, profileCSS: String = "") {
         self.options = options
+        self.profileCSS = profileCSS
         let config = WKWebViewConfiguration()
+        // the profile is in place before the page first renders
+        if !profileCSS.isEmpty {
+            config.userContentController.addUserScript(DSWebInjector.userScript(css: profileCSS))
+        }
         webView = EditorWebView(frame: .zero, configuration: config)
         super.init()
         config.userContentController.add(WeakEditorHandler(self), name: "mdedit")
@@ -100,6 +107,14 @@ public final class EditorController: NSObject {
         guard isReady else { return }
         webView.evaluateJavaScript(
             "window.mdeditSetOptions(\(newOptions.json))", completionHandler: nil)
+    }
+
+    /// Swap in another DevStyle profile (a new pick, a light/dark switch, an edited file).
+    public func setProfileCSS(_ css: String) {
+        guard css != profileCSS else { return }
+        profileCSS = css
+        guard isReady else { return }
+        DSWebInjector.apply(css: css, to: webView)
     }
 
     public func scrollToLine(_ line: Double) {
@@ -187,6 +202,7 @@ public final class EditorController: NSObject {
 
     private func pageBecameReady() {
         isReady = true
+        DSWebInjector.apply(css: profileCSS, to: webView)
         load(text: text)
         if wantsFocus { DispatchQueue.main.async { [weak self] in self?.focus() } }
     }

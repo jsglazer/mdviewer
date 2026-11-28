@@ -14,7 +14,8 @@ final class SettingsPanelController {
                 size: NSSize(width: 480, height: 680),
                 minSize: NSSize(width: 380, height: 300)
             )
-            newPanel.contentView = NSHostingView(rootView: SettingsView())
+            newPanel.contentView = NSHostingView(
+                rootView: SettingsView().devStyle(MDStyle.store, requested: nil))
             panel = newPanel
         }
         if let panel { UtilityPanel.present(panel) }

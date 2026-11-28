@@ -8,10 +8,10 @@ A lightweight macOS app for viewing — and, when you want to, editing — Markd
 
 ### Rendering
 - Full GitHub-flavoured Markdown: headings, tables, task lists, fenced code blocks, blockquotes, inline HTML
-- Syntax highlighting via [highlight.js](https://highlightjs.org)
+- Syntax highlighting via [highlight.js](https://highlightjs.org), coloured by the style profile
 - Math typesetting via [KaTeX](https://katex.org) — inline (`$…$`) and display (`$$…$$`, on one line or with the delimiters on their own lines); TeX spacing and escapes such as `\,` `\;` `\{` `\_` are passed to KaTeX intact
 - Relative image paths resolved automatically so local images display correctly
-- Light and dark mode, following the system appearance
+- Colours and fonts from a shared [DevStyle](https://github.com/jsglazer/devstyle) style profile, light and dark (see [Style Profiles](#style-profiles-devstyle))
 - YAML frontmatter (a `---`/`key: value`/`---` block at the top of a file) is rendered as a distinct metadata block rather than as Markdown prose
 - Obsidian-style callouts (`> [!note] Title`, `[!tip]`, `[!warning]`, etc.) render as colored, iconed boxes matching Obsidian's callout types; `+`/`-` suffixes make a callout foldable, click its title bar to collapse/expand
 - Obsidian-style highlights (`==text==`) render as highlighted text
@@ -53,7 +53,8 @@ A lightweight macOS app for viewing — and, when you want to, editing — Markd
 ### Display Options
 - **Line Numbers** — toggle gutter line numbers keyed to Markdown source lines (`⇧⌘L`)
 - **Show CSS** — inspect the full stylesheet applied to the current document
-- **Custom CSS** — inject your own styles via Settings
+- **Custom CSS** — inject your own styles via Settings, on top of the style profile
+- **Style Profile** — View ▸ Style Profile picks the look (see below)
 - The app version is shown at the top-right of the toolbar
 
 ### Keyboard Shortcuts
@@ -74,13 +75,28 @@ A lightweight macOS app for viewing — and, when you want to, editing — Markd
 
 A full shortcut reference is available from **View ▸ Keyboard Shortcuts** (`⇧⌘K`).
 
+## Style Profiles (DevStyle)
+
+mdview takes its colours and fonts from [DevStyle](https://github.com/jsglazer/devstyle) profiles: plain `.css` files of `--ds-*` tokens, shared by all my apps (devtex, DevNotes, mdview, pdf-markup). A style picked in any of them applies to all of them.
+
+- **What the profile styles:** the preview (background, text, links, borders, code blocks, highlight.js syntax colours, find matches, line numbers, the Outline flash, and the prose, heading and code fonts), the editor's colours (background, text, caret, selection, current line, gutter, search, Markdown syntax), and the Outline and Find sidebars. The editor's font and size stay in Settings. Callout colours, `==highlights==` and native menus, the title bar and standard controls are unchanged.
+- **Shared folder:** `~/Library/Group Containers/PWGXN26URQ.com.jsglazer.devstyle/DevStyle/`, holding `devstyle.json` (the light and dark profile every app follows) and `profiles/<id>.css`. mdview reaches it through the App Group `PWGXN26URQ.com.jsglazer.devstyle`. The first app to start installs the built-in profiles there (Default, Paper, High Contrast and Solarized, each Light and Dark). Edited files are never overwritten.
+- **Settings ▸ Style:** with **Follow shared style** on (the default), the Light and Dark profile pickers change the style for every app that follows it. Turn it off to give mdview its own pair without touching other apps. Problems with a profile are listed there.
+- **View ▸ Style Profile** lists every profile, light and dark together in one list sorted by name, plus any custom profiles in the shared folder, with a check mark on the one showing. Picking one shows it in both light and dark mode, the same as in devtex and DevNotes. To switch with the system appearance again, pick a light and a dark profile in Settings.
+- **Window appearance:** the window takes the shown profile's appearance, so a dark profile in light mode gets a dark window.
+- **Live:** changes from another app, or edits to a profile file, apply within a moment.
+- **Custom CSS** from Settings sits on top of the profile in the preview.
+- **Printing and PDF export** keep the light print look, whatever profile is showing.
+
+To make your own profile, add `profiles/<id>.css` to the shared folder. The [devstyle README](https://github.com/jsglazer/devstyle) lists every token.
+
 ## Editing
 
 mdview opens every file in the read-only **Preview** layout, exactly as a viewer. Editing is opt-in, per window:
 
 - **Layouts:** the **Edit | Split | Preview** switch at the left of the toolbar ribbon (`⌘1` / `⌘2` / `⌘3`). Split shows the editor on the left and the live preview on the right, with a draggable divider. Each file reopens in the layout you last left it in; files you haven't opened before use the **Open documents in** setting (Preview by default). New documents (`⌘N`) open in Split.
 - **The editor loads only when needed:** a window that stays in Preview never creates it, so viewing is as light as ever, and no keystroke in Preview can change the file.
-- **Editor:** [CodeMirror 6](https://codemirror.net) with Markdown (GFM) syntax highlighting, multiple cursors, undo history, bracket matching, optional line numbers and soft wrap (on by default), and light/dark themes that follow the system appearance. Font, size, line numbers and wrapping are in Settings.
+- **Editor:** [CodeMirror 6](https://codemirror.net) with Markdown (GFM) syntax highlighting, multiple cursors, undo history, bracket matching, optional line numbers and soft wrap (on by default), with colours from the style profile. Font, size, line numbers and wrapping are in Settings.
 - **Search & replace:** `⌘F` in the editor opens a native-styled search bar (Next / Previous / All, Match Case, Regex, Whole Word, Replace / Replace All; Escape closes it). `⌥⌘F` always searches the preview.
 - **Formatting:** `⌘B` bold, `⌘I` italic, `⌘K` link, `⇧⌘H` `==highlight==`, `⌘/` toggle HTML comment (also in the Format menu, which is available only while the editor is showing).
 - **Preview while typing:** the preview re-renders shortly after you pause and keeps its place. In Split, scrolling either pane moves the other to the matching source line, and clicking an Outline heading moves both panes and puts the cursor on that heading.

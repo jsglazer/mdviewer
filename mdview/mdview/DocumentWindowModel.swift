@@ -55,12 +55,18 @@ final class DocumentWindowModel {
 
     // MARK: - Editor
 
+    /// The DevStyle profile showing in this window (set by the window as it changes).
+    var profileCSS = "" {
+        didSet { editor?.setProfileCSS(profileCSS) }
+    }
+
     /// Creates the editor on first use. The window calls this whenever the layout
     /// shows the editor.
     @discardableResult
     func makeEditorIfNeeded() -> EditorController {
         if let editor { return editor }
-        let created = EditorController(options: EditorSettings.currentOptions)
+        let created = EditorController(
+            options: EditorSettings.currentOptions, profileCSS: profileCSS)
         created.onScroll = { [weak self] line in self?.editorScrolled(to: line) }
         created.onTextChange = { [weak self] text in
             self?.onEditorText(text)

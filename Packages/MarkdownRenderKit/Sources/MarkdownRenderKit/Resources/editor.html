@@ -4,68 +4,42 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
+/* DevStyle (https://github.com/jsglazer/devstyle): the editor's colours come from the active
+   profile's --ds-* tokens, which the app injects into the ds-profile layer above app-base. The
+   fallbacks are the old light look. The font and size stay mdview's own Settings. */
+@layer app-base, ds-profile, app-override, user;
+@layer app-base {
   :root {
     color-scheme: light dark;
     --editor-font: ui-monospace, "SF Mono", Menlo, monospace;
     --editor-size: 14px;
-    --bg: #ffffff;
-    --fg: #1f2328;
-    --caret: #1f2328;
-    --border: #d0d7de;
-    --gutter-fg: #8c959f;
-    --active-line: rgba(9, 105, 218, 0.05);
-    --selection: rgba(9, 105, 218, 0.22);
-    --match-bg: rgba(9, 105, 218, 0.18);
-    --search-bg: rgba(255, 213, 0, 0.35);
-    --search-active-bg: rgba(255, 150, 0, 0.55);
-    --panel-bg: #f6f8fa;
-    --field-bg: #ffffff;
-    --field-border: rgba(0, 0, 0, 0.18);
-    --button-bg: #ffffff;
-    --button-active: rgba(0, 0, 0, 0.08);
-    --accent: #0a84ff;
-    --focus-ring: rgba(10, 132, 255, 0.35);
-    --md-heading: #0550ae;
-    --md-link: #0969da;
-    --md-code: #953800;
-    --md-quote: #57606a;
-    --md-mark: #8250df;
-    --md-meta: #6e7781;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1117;
-      --fg: #e6edf3;
-      --caret: #e6edf3;
-      --border: #30363d;
-      --gutter-fg: #6e7681;
-      --active-line: rgba(56, 139, 253, 0.07);
-      --selection: rgba(56, 139, 253, 0.32);
-      --match-bg: rgba(56, 139, 253, 0.25);
-      --search-bg: rgba(187, 128, 9, 0.4);
-      --search-active-bg: rgba(210, 153, 34, 0.7);
-      --panel-bg: #161b22;
-      --field-bg: rgba(255, 255, 255, 0.06);
-      --field-border: rgba(255, 255, 255, 0.16);
-      --button-bg: rgba(255, 255, 255, 0.12);
-      --button-active: rgba(255, 255, 255, 0.2);
-      --md-heading: #79c0ff;
-      --md-link: #58a6ff;
-      --md-code: #ffa657;
-      --md-quote: #9198a1;
-      --md-mark: #d2a8ff;
-      --md-meta: #8b949e;
-    }
-  }
-  /* Follow the user's macOS accent colour where WebKit exposes it. */
-  @supports (color: AccentColor) {
-    :root {
-      --accent: AccentColor;
-      --focus-ring: color-mix(in srgb, AccentColor 35%, transparent);
-    }
+    --bg: var(--ds-editor-bg, #ffffff);
+    --fg: var(--ds-editor-fg, #1f2328);
+    --caret: var(--ds-cursor, #1f2328);
+    --border: var(--ds-border, #d0d7de);
+    --gutter-fg: var(--ds-gutter-fg, #8c959f);
+    --active-line: var(--ds-active-line, rgba(9, 105, 218, 0.05));
+    --selection: var(--ds-selection, rgba(9, 105, 218, 0.22));
+    --match-bg: var(--ds-matching-bracket, rgba(9, 105, 218, 0.18));
+    --search-bg: var(--ds-search-match, rgba(255, 213, 0, 0.35));
+    --search-active-bg: var(--ds-search-current, rgba(255, 150, 0, 0.55));
+    --panel-bg: var(--ds-panel, #f6f8fa);
+    --field-bg: var(--ds-raised, #ffffff);
+    --field-border: var(--ds-border, rgba(0, 0, 0, 0.18));
+    --button-bg: var(--ds-raised, #ffffff);
+    --button-active: var(--ds-accent-soft, rgba(0, 0, 0, 0.08));
+    --accent: var(--ds-accent, #0a84ff);
+    --focus-ring: var(--ds-focus-ring, rgba(10, 132, 255, 0.35));
+    --md-heading: var(--ds-syn-heading, #0550ae);
+    --md-link: var(--ds-syn-link, #0969da);
+    --md-code: var(--ds-syn-code, #953800);
+    --md-quote: var(--ds-syn-quote, #57606a);
+    --md-mark: var(--ds-syn-meta, #8250df);
+    --md-meta: var(--ds-syn-comment, #6e7781);
   }
   html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); overflow: hidden; }
   #editor { height: 100%; }
+}
 </style>
 </head>
 <body>
