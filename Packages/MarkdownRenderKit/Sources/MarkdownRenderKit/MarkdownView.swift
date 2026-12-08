@@ -10,7 +10,7 @@ private class MarkdownWebView: WKWebView {
     override func keyDown(with event: NSEvent) {
         // Escape (keyCode 53) — close find bar if open
         if event.keyCode == 53 {
-            NotificationCenter.default.post(name: .mdviewCloseFind, object: nil)
+            NotificationCenter.default.post(name: .mdviewCloseFind, object: window)
             return
         }
 
@@ -34,62 +34,12 @@ private class MarkdownWebView: WKWebView {
 
         // CMD-F: open app Find (prevents WebKit's built-in find panel)
         if event.characters?.lowercased() == "f" {
-            NotificationCenter.default.post(name: .mdviewOpenFind, object: nil)
+            NotificationCenter.default.post(name: .mdviewOpenFind, object: window)
             return
         }
 
         super.keyDown(with: event)
     }
-}
-
-// Serves images referenced by the document via a custom scheme, streaming the
-// file from the document's directory rather than embedding base64 in the source.
-public final class ImageSchemeHandler: NSObject, WKURLSchemeHandler {
-    public static let scheme = "mdview-img"
-    private let baseDir: URL
-
-    public init(baseDir: URL) { self.baseDir = baseDir }
-
-    public static func mime(forExtension ext: String) -> String {
-        switch ext.lowercased() {
-        case "png": return "image/png"
-        case "jpg", "jpeg": return "image/jpeg"
-        case "gif": return "image/gif"
-        case "svg": return "image/svg+xml"
-        case "webp": return "image/webp"
-        case "bmp": return "image/bmp"
-        case "": return "application/octet-stream"
-        default: return "image/\(ext.lowercased())"
-        }
-    }
-
-    public func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        // URL form: mdview-img://local/<percent-encoded relative path>
-        guard let url = task.request.url else {
-            task.didFailWithError(URLError(.badURL)); return
-        }
-        let rawPath = url.path.hasPrefix("/") ? String(url.path.dropFirst()) : url.path
-        let relPath = rawPath.removingPercentEncoding ?? rawPath
-        let fileURL = baseDir.appendingPathComponent(relPath).standardized
-        // Guard against path traversal: resolve "../" sequences and verify the result
-        // stays inside the document directory before reading any data.
-        let basePath = baseDir.standardized.path
-        guard fileURL.path == basePath || fileURL.path.hasPrefix(basePath + "/") else {
-            task.didFailWithError(URLError(.badURL)); return
-        }
-        guard let data = try? Data(contentsOf: fileURL) else {
-            task.didFailWithError(URLError(.fileDoesNotExist)); return
-        }
-        let mime = Self.mime(forExtension: fileURL.pathExtension)
-        let response = URLResponse(
-            url: url, mimeType: mime,
-            expectedContentLength: data.count, textEncodingName: nil)
-        task.didReceive(response)
-        task.didReceive(data)
-        task.didFinish()
-    }
-
-    public func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
 public struct TOCItem: Identifiable, Equatable {
@@ -210,6 +160,9 @@ public struct MarkdownView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(
             WeakScriptHandler(context.coordinator), name: "activeHeadings")
+        config.userContentController.add(
+            WeakScriptHandler(context.coordinator), name: "openLocalLink")
+        context.coordinator.baseDir = baseDir
         if onTopLineChanged != nil {
             config.userContentController.add(
                 WeakScriptHandler(context.coordinator), name: "previewScroll")
@@ -271,6 +224,8 @@ public struct MarkdownView: NSViewRepresentable {
 
     public class Coordinator: NSObject, WKNavigationDelegate {
         weak var webView: WKWebView?
+        /// The document's folder, for resolving its links to local files.
+        var baseDir: URL?
         var isLoaded = false
         var pendingMarkdown = ""
         var lastRenderedMarkdown = ""
@@ -309,20 +264,32 @@ public struct MarkdownView: NSViewRepresentable {
             guard let url = navigationAction.request.url else {
                 decisionHandler(.cancel); return
             }
-            // Allow the initial template load and image scheme requests.
-            if url.scheme == ImageSchemeHandler.scheme {
-                decisionHandler(.allow); return
-            }
-            if url.isFileURL, url.lastPathComponent == "render-template.html" {
-                decisionHandler(.allow); return
-            }
-            // Everything else (link clicks, redirects) opens in the user's browser.
-            if navigationAction.navigationType == .linkActivated
-                || navigationAction.targetFrame == nil
+            let isClick = navigationAction.navigationType == .linkActivated
+            // The template itself, and clicks on its in-page anchors. Images are subresources
+            // and never come through here, so a document can't navigate to one.
+            if RenderResources.isPage(url, RenderResources.templateURL),
+                !isClick || url.fragment != nil
             {
-                NSWorkspace.shared.open(url)
+                decisionHandler(.allow); return
             }
             decisionHandler(.cancel)
+            // Only a real link click may leave the app, and only to the web or mail. Links to
+            // local files arrive through `openLocalLink` instead.
+            if isClick, LinkPolicy.opensExternally(url) { NSWorkspace.shared.open(url) }
+        }
+
+        private func openLocalLink(_ href: String) {
+            switch LinkPolicy.localAction(forHref: href, baseDir: baseDir) {
+            case .open(let file):
+                NSDocumentController.shared.openDocument(withContentsOf: file, display: true) {
+                    _, _, error in
+                    if let error { NSApp.presentError(error) }
+                }
+            case .reveal(let file):
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            case .ignore:
+                NSSound.beep()
+            }
         }
 
         func render(_ markdown: String) {
@@ -332,18 +299,15 @@ public struct MarkdownView: NSViewRepresentable {
 
             let firstNewLine: Int? =
                 (capturedMode == .firstNew && markdownChanged)
-                ? Self.firstDivergingLine(old: prevMd, new: markdown)
+                ? LineDiff.firstDivergingLine(old: prevMd, new: markdown)
                 : nil
 
             lastRenderedMarkdown = markdown
 
-            guard let webView,
-                let data = try? JSONEncoder().encode(markdown),
-                let json = String(data: data, encoding: .utf8)
-            else { return }
+            guard let webView else { return }
 
             let setter = keepsSourceLineOnRender ? "setMarkdownKeepingLine" : "setMarkdown"
-            webView.evaluateJavaScript("window.\(setter)(\(json))") {
+            webView.evaluateJavaScript("window.\(setter)(\(jsLiteral(markdown)))") {
                 [weak self, capturedMode, firstNewLine] _, _ in
                 guard let self else { return }
                 self.fetchHeadings()
@@ -394,25 +358,18 @@ public struct MarkdownView: NSViewRepresentable {
 
         func doApplyCSS(_ css: String) {
             lastAppliedCSS = css
-            guard let data = try? JSONEncoder().encode(css),
-                let json = String(data: data, encoding: .utf8)
-            else { return }
-            webView?.evaluateJavaScript("window.setCustomCSS(\(json))", completionHandler: nil)
+            webView?.evaluateJavaScript(
+                "window.setCustomCSS(\(jsLiteral(css)))", completionHandler: nil)
         }
 
         func doScrollToHeading(_ id: String) {
-            guard let data = try? JSONEncoder().encode(id),
-                let json = String(data: data, encoding: .utf8)
-            else { return }
-            webView?.evaluateJavaScript("window.scrollToHeading(\(json))", completionHandler: nil)
+            webView?.evaluateJavaScript(
+                "window.scrollToHeading(\(jsLiteral(id)))", completionHandler: nil)
         }
 
         func doFindText(_ query: String, completion: @escaping ([FindResult]) -> Void) {
-            guard let webView,
-                let data = try? JSONEncoder().encode(query),
-                let json = String(data: data, encoding: .utf8)
-            else { completion([]); return }
-            webView.evaluateJavaScript("window.findText(\(json))") { result, _ in
+            guard let webView else { completion([]); return }
+            webView.evaluateJavaScript("window.findText(\(jsLiteral(query)))") { result, _ in
                 guard let jsonStr = result as? String,
                     let data = jsonStr.data(using: .utf8),
                     let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
@@ -452,11 +409,8 @@ public struct MarkdownView: NSViewRepresentable {
         }
 
         func doSourceLine(forHeading id: String, completion: @escaping (Int?) -> Void) {
-            guard let webView,
-                let data = try? JSONEncoder().encode(id),
-                let json = String(data: data, encoding: .utf8)
-            else { completion(nil); return }
-            webView.evaluateJavaScript("window.headingLine(\(json))") { result, _ in
+            guard let webView else { completion(nil); return }
+            webView.evaluateJavaScript("window.headingLine(\(jsLiteral(id)))") { result, _ in
                 let line = (result as? NSNumber)?.intValue ?? -1
                 DispatchQueue.main.async { completion(line >= 0 ? line : nil) }
             }
@@ -467,6 +421,10 @@ public struct MarkdownView: NSViewRepresentable {
                 if let line = (message.body as? NSNumber)?.doubleValue {
                     onTopLineChanged?(line)
                 }
+                return
+            }
+            if message.name == "openLocalLink" {
+                if let href = message.body as? String { openLocalLink(href) }
                 return
             }
             guard message.name == "activeHeadings",
@@ -487,14 +445,5 @@ public struct MarkdownView: NSViewRepresentable {
         func doZoomIn() { webView?.pageZoom = min((webView?.pageZoom ?? 1.0) * 1.1, 5.0) }
         func doZoomOut() { webView?.pageZoom = max((webView?.pageZoom ?? 1.0) / 1.1, 0.2) }
         func doResetZoom() { webView?.pageZoom = 1.0 }
-
-        private static func firstDivergingLine(old: String, new: String) -> Int {
-            let oldLines = old.components(separatedBy: "\n")
-            let newLines = new.components(separatedBy: "\n")
-            for i in 0..<min(oldLines.count, newLines.count) where oldLines[i] != newLines[i] {
-                return i
-            }
-            return min(oldLines.count, newLines.count)
-        }
     }
 }

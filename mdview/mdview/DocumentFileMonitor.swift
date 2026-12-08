@@ -1,4 +1,5 @@
 import AppKit
+import MarkdownRenderKit
 
 /// Keeps a document window in step with its file on disk.
 ///
@@ -17,10 +18,8 @@ import AppKit
 /// The app becoming active also triggers a check, which catches anything the event
 /// source missed (e.g. a file replaced while its folder was briefly unavailable).
 final class DocumentFileMonitor {
-    private let url: URL
     private weak var window: NSWindow?
-    private var source: DispatchSourceFileSystemObject?
-    private var descriptor: Int32 = -1
+    private var source: FileEventSource?
     private var pendingCheck: DispatchWorkItem?
     private var activationObserver: Any?
     private var stopped = false
@@ -28,13 +27,10 @@ final class DocumentFileMonitor {
     /// Coalesces the burst of events a single write produces (large writes arrive in
     /// chunks; an atomic save is a remove + rename pair).
     private static let settleDelay = 0.08
-    /// How often to look for the file again while it is missing (mid-rotation).
-    private static let retryDelay = 0.5
 
     init(url: URL, window: NSWindow) {
-        self.url = url
         self.window = window
-        openSource()
+        source = FileEventSource(path: url.path) { [weak self] in self?.scheduleCheck() }
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -45,7 +41,7 @@ final class DocumentFileMonitor {
     func stop() {
         stopped = true
         pendingCheck?.cancel()
-        source?.cancel()
+        source?.stop()
         source = nil
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
         activationObserver = nil
@@ -53,56 +49,36 @@ final class DocumentFileMonitor {
 
     deinit { stop() }
 
-    // MARK: - Event source
-
-    private func openSource() {
-        source?.cancel()
-        source = nil
-        guard !stopped else { return }
-
-        let fd = open(url.path, O_EVTONLY)
-        guard fd >= 0 else {
-            // The file doesn't exist right now (log rotation, atomic replace in
-            // progress): keep looking until it reappears.
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
-                self?.openSource()
-            }
-            return
-        }
-        descriptor = fd
-
-        let src = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd, eventMask: [.write, .extend, .rename, .delete], queue: .main)
-        src.setEventHandler { [weak self, weak src] in
-            guard let self, let src else { return }
-            let flags = src.data
-            self.scheduleCheck()
-            if flags.contains(.rename) || flags.contains(.delete) {
-                // The path now names a different inode (or nothing yet): follow it.
-                src.cancel()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                    self?.openSource()
-                }
-            }
-        }
-        src.setCancelHandler { close(fd) }
-        src.resume()
-        source = src
-    }
-
     // MARK: - Reload
 
     private func scheduleCheck() {
         pendingCheck?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.reloadIfCleanAndStale() }
+        let work = DispatchWorkItem { [weak self] in self?.readThenReload() }
         pendingCheck = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleDelay, execute: work)
     }
 
-    private func reloadIfCleanAndStale() {
+    /// Reads the file in the background first, so a slow disk, network share or cloud download
+    /// is waited for there; the revert on the main thread then reads it from the system's cache.
+    private func readThenReload() {
+        guard let fileURL = cleanDocument?.fileURL else { return }
+        Task { [weak self] in
+            await Task.detached { _ = try? Data(contentsOf: fileURL) }.value
+            self?.reloadIfCleanAndStale()
+        }
+    }
+
+    /// The window's document, unless it has unsaved edits.
+    private var cleanDocument: NSDocument? {
         guard !stopped, let window,
             let document = NSDocumentController.shared.document(for: window),
-            !document.isDocumentEdited,
+            !document.isDocumentEdited
+        else { return nil }
+        return document
+    }
+
+    private func reloadIfCleanAndStale() {
+        guard let document = cleanDocument,
             let fileURL = document.fileURL,
             let type = document.fileType,
             let onDisk = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey])

@@ -10,6 +10,10 @@ excluded:
   - Pods
   - .git
   - Packages/MarkdownRenderKit/editor-src/node_modules
+  - Packages/MarkdownRenderKit/vendor-src/node_modules
+  - Packages/MarkdownCore/.build
+  - Packages/MarkdownRenderKit/.build
+  - Fuzz/.build
 
 # Opt-in rules worth having (off by default in SwiftLint).
 opt_in_rules:

@@ -22,6 +22,7 @@ Fuzz/.build/
 Packages/*/.build/
 Packages/*/.swiftpm/
 Packages/MarkdownRenderKit/editor-src/node_modules/
+Packages/MarkdownRenderKit/vendor-src/node_modules/
 build/
 
 # Local build output (MakeDMG.sh)

@@ -125,12 +125,9 @@ final class PrintRenderer: NSObject, WKNavigationDelegate {
     // swiftlint:disable:next implicitly_unwrapped_optional - WKNavigationDelegate's exact @objc signature; `WKNavigation?` would silently stop the callback
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let job else { return }
-        var script = ""
-        if let markdown = Self.jsString(job.markdown) {
-            script += "window.setMarkdown(\(markdown));"
-        }
-        if !job.customCSS.isEmpty, let css = Self.jsString(job.customCSS) {
-            script += "window.setCustomCSS(\(css));"
+        var script = "window.setMarkdown(\(jsLiteral(job.markdown)));"
+        if !job.customCSS.isEmpty {
+            script += "window.setCustomCSS(\(jsLiteral(job.customCSS)));"
         }
         script += "window.setLineNumbers(\(job.showLineNumbers));"
         script += "window.setPrintMode({linkURLs:\(job.extras.linkURLs)});"
@@ -144,14 +141,10 @@ final class PrintRenderer: NSObject, WKNavigationDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        guard let url = navigationAction.request.url else {
-            decisionHandler(.cancel)
-            return
+        let allowed = navigationAction.request.url.map {
+            RenderResources.isPage($0, RenderResources.templateURL)
         }
-        let allowed =
-            url.scheme == ImageSchemeHandler.scheme
-            || (url.isFileURL && url.lastPathComponent == "render-template.html")
-        decisionHandler(allowed ? .allow : .cancel)
+        decisionHandler(allowed == true ? .allow : .cancel)
     }
 
     func webView(
@@ -316,10 +309,5 @@ final class PrintRenderer: NSObject, WKNavigationDelegate {
         pendingMargins = nil
         pendingContentHeight = nil
         pendingAvailableHeight = nil
-    }
-
-    private static func jsString(_ value: String) -> String? {
-        guard let data = try? JSONEncoder().encode(value) else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }

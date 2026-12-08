@@ -1,31 +1,28 @@
 import Foundation
 
-/// Exercises ImageSchemeHandler's path-resolution logic.
+// build.sh compiles MarkdownCore's sources into the same module, where there is nothing to import.
+#if canImport(MarkdownCore)
+    import MarkdownCore
+#endif
+
+/// Exercises ImagePath.resolve, which ImageSchemeHandler uses for every image request.
 ///
-/// Mirrors Packages/MarkdownRenderKit/Sources/MarkdownRenderKit/MarkdownView.swift ImageSchemeHandler.webView(_:start:):
-///   let rawPath = url.path.hasPrefix("/") ? String(url.path.dropFirst()) : url.path
-///   let relPath  = rawPath.removingPercentEncoding ?? rawPath
-///   let fileURL  = baseDir.appendingPathComponent(relPath).standardized
-///
-/// Security invariant: the resolved path MUST stay within baseDir.
-/// A crash here means a path-traversal out of the document directory is possible.
+/// Security invariant: a resolved path MUST be inside baseDir. A crash here means a document can
+/// read files outside its own folder. Checked on the path text, independently of the
+/// component-wise comparison `resolve` itself makes.
 public func fuzzImagePath(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
     guard
-        let rawInput = String(
+        let input = String(
             bytes: UnsafeBufferPointer(start: start, count: count),
             encoding: .utf8)
     else { return 0 }
 
-    let baseDir = URL(fileURLWithPath: "/tmp/fuzz-base").standardized
-    let rawPath = rawInput.hasPrefix("/") ? String(rawInput.dropFirst()) : rawInput
-    let relPath = rawPath.removingPercentEncoding ?? rawPath
-    let resolved = baseDir.appendingPathComponent(relPath).standardized
-
-    // Mirror the guard in ImageSchemeHandler: traversal paths are rejected, not crashed.
-    // The invariant is that resolution + detection never crash regardless of input.
-    let basePath = baseDir.path
-    let resolvedPath = resolved.path
-    _ = resolvedPath == basePath || resolvedPath.hasPrefix(basePath + "/")
-
+    let baseDir = URL(fileURLWithPath: "/tmp/fuzz-base")
+    let prefix = baseDir.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+    for path in [input, input.removingPercentEncoding ?? input] {
+        guard let resolved = ImagePath.resolve(path, in: baseDir) else { continue }
+        precondition(resolved.path.hasPrefix(prefix), "escaped baseDir: \(resolved.path)")
+        precondition(!resolved.path.components(separatedBy: "/").contains(".."))
+    }
     return 0
 }

@@ -3,8 +3,9 @@
 #   make format        rewrite sources with swift-format
 #   make format-check  verify formatting (no rewrite)
 #   make build         Release build of every app scheme in SCHEMES, no code signing
-#   make test          run the test target (if one exists)
-#   make check         format-check + lint + build (the full local gate)
+#   make test          run the package tests and the fuzzers' smoke test
+#   make check         format-check + lint + build + test (the full local gate)
+#   make vendor        copy the pinned JavaScript libraries into Resources (needs Node)
 #   make editor-bundle rebuild the vendored CodeMirror bundle (needs Node; output is committed)
 #   make fuzz          build all libFuzzer targets in Fuzz/ (requires -sanitize=fuzzer)
 #
@@ -18,7 +19,7 @@ CONFIG   ?= Release
 DEST     ?= platform=macOS
 SWIFTSRC ?= $(shell find . -name '*.swift' -not -path '*/.build/*' -not -path '*/DerivedData/*' -not -path '*/.git/*' -not -path '*/node_modules/*')
 
-.PHONY: lint format format-check build test check info fuzz fuzz-smoke editor-bundle
+.PHONY: lint format format-check build test check info fuzz fuzz-smoke editor-bundle vendor
 
 info:
 	@echo "PROJECT = $(PROJECT)"
@@ -41,16 +42,17 @@ build:
 			-configuration $(CONFIG) -destination '$(DEST)' CODE_SIGNING_ALLOWED=NO || exit 1; \
 	done
 
-test:
-	set -o pipefail; for scheme in $(SCHEMES); do \
-		xcodebuild test -project "$(PROJECT)" -scheme "$$scheme" \
-			-destination '$(DEST)' CODE_SIGNING_ALLOWED=NO || exit 1; \
-	done
+test: fuzz-smoke
+	cd Packages/MarkdownCore && swift test
+	cd Packages/MarkdownRenderKit && swift test
+
+vendor:
+	cd Packages/MarkdownRenderKit/vendor-src && npm ci --ignore-scripts && npm run vendor
 
 editor-bundle:
 	cd Packages/MarkdownRenderKit/editor-src && npm ci && npm run build
 
-check: format-check lint build
+check: format-check lint build test
 
 fuzz-smoke:
 	cd Fuzz && swift run SmokeTest

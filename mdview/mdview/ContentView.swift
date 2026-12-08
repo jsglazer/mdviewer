@@ -17,8 +17,7 @@ struct ContentView: View {
     @AppStorage(EditorSettings.Key.lineWrapping) private var lineWrapping = true
     @AppStorage(EditorSettings.Key.splitFraction) private var splitFraction = 0.5
     @State private var model: DocumentWindowModel
-    /// The Markdown the preview renders (image paths rewritten). Follows the document
-    /// at once while viewing, and 150 ms after the last keystroke while editing.
+    /// The Markdown the preview renders. Follows the document at once while viewing, and 150 ms after the last keystroke while editing.
     @State private var text: String = ""
     @State private var autoScrollMode: AutoScrollMode = .none
     @State private var showTOC: Bool = false
@@ -88,7 +87,7 @@ struct ContentView: View {
         .onAppear(perform: start)
         .onDisappear { model.close() }
         .onChange(of: text) { _, _ in
-            // Marks are cleared when innerHTML is replaced; clear results to match
+            // Marks are cleared when the page content is replaced; clear results to match
             if showFind { findResults = []; currentFindIndex = nil }
         }
     }
@@ -99,7 +98,7 @@ struct ContentView: View {
         // A window that opens on the editor (a new document, or a file last left in
         // Edit / Split) puts the cursor there, ready to type.
         if model.layout.showsEditor { model.makeEditorIfNeeded().focus() }
-        text = process(document.text)
+        text = document.text
     }
 
     /// The document changing (typing, revert, a reload after the file changed on disk)
@@ -117,7 +116,7 @@ struct ContentView: View {
                     try? await Task.sleep(for: Self.previewDebounce)
                     guard !Task.isCancelled else { return }
                 }
-                text = process(document.text)
+                text = document.text
             }
             .onChange(of: editorOptions) { _, options in model.editor?.setOptions(options) }
             .onChange(of: dsTheme.profile.css, initial: true) { _, css in model.profileCSS = css }
@@ -181,53 +180,34 @@ struct ContentView: View {
     /// it exceeded the Swift type checker's time limit ("unable to type-check this expression").
     private func receivingFindCommands(_ content: some View) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewOpenFind)) { _ in
-                guard isFrontDocument else { return }
+            .onDocumentCommand(.mdviewOpenFind, in: hostWindow) {
                 if !model.layout.showsPreview { model.layout = .split }
                 showFind = true
                 findFocused = true
             }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewCloseFind)) { _ in
-                if isFrontDocument { closeFind() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewToggleLineNumbers)) { _ in
+            .onDocumentCommand(.mdviewCloseFind, in: hostWindow) { closeFind() }
+            .onDocumentCommand(.mdviewToggleLineNumbers, in: hostWindow) {
                 showLineNumbers.toggle()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewShowCSS)) { _ in
-                showDocumentCSS()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewToggleJumpToNew)) { _ in
+            .onDocumentCommand(.mdviewShowCSS, in: hostWindow) { showDocumentCSS() }
+            .onDocumentCommand(.mdviewToggleJumpToNew, in: hostWindow) {
                 autoScrollMode = autoScrollMode == .firstNew ? .none : .firstNew
             }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewToggleTail)) { _ in
+            .onDocumentCommand(.mdviewToggleTail, in: hostWindow) {
                 autoScrollMode = autoScrollMode == .tail ? .none : .tail
             }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewToggleOutline)) { _ in
-                showTOC.toggle()
-            }
+            .onDocumentCommand(.mdviewToggleOutline, in: hostWindow) { showTOC.toggle() }
     }
 
-    /// Zoom, print, export and panel menu commands (see `receivingFindCommands`).
+    /// Zoom, print and export menu commands (see `receivingFindCommands`).
     private func receivingViewCommands(_ content: some View) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewShowKeyboardShortcuts)) {
-                _ in
-                ShortcutsPanelController.shared.show()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewZoomIn)) { _ in
-                markdownController.zoomIn()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewZoomOut)) { _ in
-                markdownController.zoomOut()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewResetZoom)) { _ in
-                markdownController.resetZoom()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewPrint)) { _ in
-                if isFrontDocument { openPrintPreview(intent: .printing) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .mdviewExportPDF)) { _ in
-                if isFrontDocument { openPrintPreview(intent: .exportPDF) }
+            .onDocumentCommand(.mdviewZoomIn, in: hostWindow) { markdownController.zoomIn() }
+            .onDocumentCommand(.mdviewZoomOut, in: hostWindow) { markdownController.zoomOut() }
+            .onDocumentCommand(.mdviewResetZoom, in: hostWindow) { markdownController.resetZoom() }
+            .onDocumentCommand(.mdviewPrint, in: hostWindow) { openPrintPreview(intent: .printing) }
+            .onDocumentCommand(.mdviewExportPDF, in: hostWindow) {
+                openPrintPreview(intent: .exportPDF)
             }
     }
 
@@ -397,18 +377,10 @@ struct ContentView: View {
         }
     }
 
-    // Menu commands broadcast to every open document; only the frontmost one
-    // should act on them, or a background tab would hijack the shared panel.
-    // The tracker answers this without depending on NSApp.keyWindow, which is the
-    // Print Preview panel while it has focus and nil whenever the app is inactive.
-    private var isFrontDocument: Bool {
-        FrontDocumentTracker.shared.isFront(hostWindow)
-    }
-
     private func openPrintPreview(intent: PrintPreviewIntent) {
         PrintPreviewController.shared.show(
             source: PrintSource(
-                markdown: process(model.currentText(fallback: document.text)),
+                markdown: model.currentText(fallback: document.text),
                 baseDir: baseDir,
                 customCSS: customCSS,
                 showLineNumbers: showLineNumbers,
@@ -421,15 +393,6 @@ struct ContentView: View {
         markdownController.getDocumentCSS { css in
             CSSPanelController.shared.show(css: css)
         }
-    }
-
-    // MARK: - Markdown processing
-
-    private func process(_ markdown: String) -> String {
-        // Image bytes are served lazily by ImageSchemeHandler; here we only rewrite
-        // relative paths to the custom scheme so the WebView requests them.
-        guard fileURL != nil else { return markdown }
-        return MarkdownImagePaths.rewrite(markdown)
     }
 }
 

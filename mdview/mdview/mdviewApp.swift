@@ -8,7 +8,6 @@ extension Notification.Name {
     static let mdviewToggleJumpToNew = Notification.Name("mdviewToggleJumpToNew")
     static let mdviewToggleTail = Notification.Name("mdviewToggleTail")
     static let mdviewToggleOutline = Notification.Name("mdviewToggleOutline")
-    static let mdviewShowKeyboardShortcuts = Notification.Name("mdviewShowKeyboardShortcuts")
     static let mdviewZoomIn = Notification.Name("mdviewZoomIn")
     static let mdviewZoomOut = Notification.Name("mdviewZoomOut")
     static let mdviewResetZoom = Notification.Name("mdviewResetZoom")

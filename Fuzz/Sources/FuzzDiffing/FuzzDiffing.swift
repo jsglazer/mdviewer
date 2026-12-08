@@ -1,11 +1,15 @@
 import Foundation
 
-/// Exercises the firstDivergingLine() algorithm used to find where new content
-/// starts after a file update (drives "jump to new content" scroll behaviour).
+// build.sh compiles MarkdownCore's sources into the same module, where there is nothing to import.
+#if canImport(MarkdownCore)
+    import MarkdownCore
+#endif
+
+/// Exercises LineDiff.firstDivergingLine, which finds where new content starts after a file
+/// update ("Jump to New").
 ///
 /// Invariants checked:
-///   - Result is non-negative.
-///   - Result does not exceed min(oldLineCount, newLineCount).
+///   - The result matches a plain line-by-line comparison.
 ///   - Identical inputs always return the line count (no spurious divergence).
 public func fuzzDiffing(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
     guard
@@ -15,38 +19,21 @@ public func fuzzDiffing(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
             encoding: .utf8)
     else { return 0 }
 
-    let midOffset = count / 2
     let mid =
-        input.index(input.startIndex, offsetBy: midOffset, limitedBy: input.endIndex)
+        input.index(input.startIndex, offsetBy: count / 2, limitedBy: input.endIndex)
         ?? input.endIndex
     let old = String(input[..<mid])
     let new = String(input[mid...])
 
-    let result = firstDivergingLine(old: old, new: new)
-    let oldLineCount = old.components(separatedBy: "\n").count
-    let newLineCount = new.components(separatedBy: "\n").count
+    let oldLines = old.utf8.split(separator: 0x0A, omittingEmptySubsequences: false).map(Array.init)
+    let newLines = new.utf8.split(separator: 0x0A, omittingEmptySubsequences: false).map(Array.init)
+    let shorter = min(oldLines.count, newLines.count)
+    let expected = (0..<shorter).first { oldLines[$0] != newLines[$0] } ?? shorter
 
-    precondition(result >= 0)
+    let result = LineDiff.firstDivergingLine(old: old, new: new)
+    precondition(result == expected, "expected line \(expected), got \(result)")
     precondition(
-        result <= min(oldLineCount, newLineCount),
-        "result \(result) out of bounds (old=\(oldLineCount), new=\(newLineCount))"
-    )
-
-    let selfResult = firstDivergingLine(old: old, new: old)
-    precondition(
-        selfResult == oldLineCount,
-        "identical inputs must diverge at end, got \(selfResult)"
-    )
-
+        LineDiff.firstDivergingLine(old: old, new: old) == oldLines.count,
+        "identical inputs must diverge at end")
     return 0
-}
-
-// Inlined from MarkdownRenderKit's MarkdownView.swift — cannot import SwiftUI in a headless fuzz target.
-private func firstDivergingLine(old: String, new: String) -> Int {
-    let oldLines = old.components(separatedBy: "\n")
-    let newLines = new.components(separatedBy: "\n")
-    for i in 0..<min(oldLines.count, newLines.count) where oldLines[i] != newLines[i] {
-        return i
-    }
-    return min(oldLines.count, newLines.count)
 }

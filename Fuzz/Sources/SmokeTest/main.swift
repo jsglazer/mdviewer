@@ -28,6 +28,7 @@ run(
         "# Hello\n\nBasic markdown.",
         "日本語 • émoji 🎉",
         String(repeating: "a", count: 10_000),
+        "a\r\nb\rc\n", "\u{FEFF}\u{FEFF}x", "\r", "\u{FEFF}\r\n",
         "\u{0000}\u{FEFF}\u{200B}",  // null, BOM, zero-width space
     ], fuzzDocument)
 
@@ -39,11 +40,12 @@ run(
         "subdir/photo.jpg",
         "name%20with%20spaces.png",
         "a/b/c/deep.png",
-        // These must NOT crash — the fix in MarkdownView.swift rejects them cleanly
+        // Traversal attempts: ImagePath must refuse them
         "../sibling.png",
         "../../escape.png",
         "../../../etc/passwd",
         "%2e%2e%2fetc%2fpasswd",
+        "..", "/", "", "../fuzz-base-other/x.png", "a\u{0000}/../../x",
     ], fuzzImagePath)
 
 // FuzzDiffing

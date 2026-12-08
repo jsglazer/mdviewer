@@ -7,10 +7,11 @@ A lightweight macOS app for viewing — and, when you want to, editing — Markd
 ## Features
 
 ### Rendering
-- Full GitHub-flavoured Markdown: headings, tables, task lists, fenced code blocks, blockquotes, inline HTML
+- Full GitHub-flavoured Markdown: headings, tables, task lists, fenced code blocks, blockquotes, inline HTML (sanitized, see [Security](#security))
 - Syntax highlighting via [highlight.js](https://highlightjs.org), coloured by the style profile
 - Math typesetting via [KaTeX](https://katex.org) — inline (`$…$`) and display (`$$…$$`, on one line or with the delimiters on their own lines); TeX spacing and escapes such as `\,` `\;` `\{` `\_` are passed to KaTeX intact
-- Relative image paths resolved automatically so local images display correctly
+- Relative image paths (Markdown and `<img>`) load from the document's folder, so local images display correctly
+- Relative links to other Markdown files open in mdview; links to any other local file are shown in Finder
 - Colours and fonts from a shared [DevStyle](https://github.com/jsglazer/devstyle) style profile, light and dark (see [Style Profiles](#style-profiles-devstyle))
 - YAML frontmatter (a `---`/`key: value`/`---` block at the top of a file) is rendered as a distinct metadata block rather than as Markdown prose
 - Obsidian-style callouts (`> [!note] Title`, `[!tip]`, `[!warning]`, etc.) render as colored, iconed boxes matching Obsidian's callout types; `+`/`-` suffixes make a callout foldable, click its title bar to collapse/expand
@@ -104,6 +105,16 @@ mdview opens every file in the read-only **Preview** layout, exactly as a viewer
 - **Files changed on disk:** a document with no unsaved edits reloads automatically when another app changes the file (live reload, Tail, Jump to New all keep working), including editors like vim that save by rename-and-replace. If you have unsaved edits, the file is left alone and macOS's standard "changed by another application" choice appears when you save, so neither side is overwritten silently. The **Reload** button asks before discarding unsaved edits.
 - mdview registers for Markdown files as an *alternate* editor, so it never takes over as the default app for `.md` from Obsidian or another editor unless you choose it.
 
+## Security
+
+Documents are treated as untrusted:
+
+- **HTML is sanitized** with [DOMPurify](https://github.com/cure53/DOMPurify): scripts, event handlers, frames, forms and `<style>` blocks are removed. A Content-Security-Policy on the preview, print and editor pages also blocks any script that isn't part of the app.
+- **Nothing is fetched from the network.** Remote images (README badges, for example) are not loaded, and Custom CSS can't import remote stylesheets or fonts.
+- **Links** open outside mdview only when clicked, and only for `http`, `https` and `mailto`. Local files are never launched.
+- **Images** are served only from the document's folder and its subfolders. A symlink that points outside it is refused.
+- mdview is not sandboxed: the App Sandbox would grant access only to the opened file, not to the images and linked notes beside it.
+
 ## Repository layout
 
 | Path | What it is |
@@ -111,6 +122,8 @@ mdview opens every file in the read-only **Preview** layout, exactly as a viewer
 | `mdview/mdview/` | The app target: document type, window (ribbon, layouts, editor + preview panes), menus, live reload / external-change handling, settings panels |
 | `mdview/mdview.xcodeproj` | The Xcode project, with one shared **mdview** scheme |
 | `Packages/MarkdownRenderKit/` | Local Swift package the app links: the WKWebView preview (markdown-it, KaTeX, highlight.js, callouts, highlights, frontmatter, relative images), Outline and Find views, the Print Preview/PDF pipeline, and the CodeMirror editor view |
+| `Packages/MarkdownCore/` | Logic with no UI or dependencies (image paths, link policy, line diff, text encoding, file events), shared by the app, the tests and the fuzzers |
+| `Packages/MarkdownRenderKit/vendor-src/` | Versions of the vendored JavaScript libraries (markdown-it, highlight.js, KaTeX, DOMPurify), checked weekly by Dependabot; `make vendor` copies them into `Resources` |
 | `Packages/MarkdownRenderKit/editor-src/` | Source for the vendored CodeMirror bundle (`npm run build`, output committed, so building the app never needs Node) |
 | `Fuzz/` | libFuzzer targets and a local smoke test (`make fuzz-smoke`) |
 
@@ -121,7 +134,7 @@ mdview opens every file in the read-only **Preview** layout, exactly as a viewer
 
 ## Building
 
-Open `mdview/mdview.xcodeproj` in Xcode, choose the **mdview** scheme and press `⌘R`. From the command line, `make check` runs format-check, lint and a Release build.
+Open `mdview/mdview.xcodeproj` in Xcode, choose the **mdview** scheme and press `⌘R`. From the command line, `make check` runs format-check, lint, a Release build and the tests (`make test` runs just the tests).
 
 ## License
 

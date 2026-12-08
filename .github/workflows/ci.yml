@@ -30,6 +30,5 @@ jobs:
       - name: Build (mdview)
         run: make build
 
-      # Enable once a test target exists:
-      # - name: Test
-      #   run: make test
+      - name: Test
+        run: make test

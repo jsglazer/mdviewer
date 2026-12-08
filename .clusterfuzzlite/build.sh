@@ -44,6 +44,7 @@ SWIFT
         -sanitize=fuzzer,address \
         -static-stdlib \
         -O \
+        ../Packages/MarkdownCore/Sources/MarkdownCore/*.swift \
         "$src" \
         "$shim" \
         -o "$OUT/$target"

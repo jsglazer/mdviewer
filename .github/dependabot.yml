@@ -9,3 +9,16 @@ updates:
     groups:
       actions:
         patterns: ['*']
+  # The JavaScript libraries committed in MarkdownRenderKit's Resources. A version bump also needs
+  # `make vendor` / `make editor-bundle` run on the branch (see each folder's README).
+  - package-ecosystem: npm
+    directory: '/Packages/MarkdownRenderKit/vendor-src'
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: '/Packages/MarkdownRenderKit/editor-src'
+    schedule:
+      interval: monthly
+    groups:
+      editor:
+        patterns: ['*']

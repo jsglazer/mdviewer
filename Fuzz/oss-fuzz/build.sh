@@ -41,6 +41,7 @@ SWIFT
         -parse-as-library \
         -sanitize=fuzzer,address \
         -O \
+        ../Packages/MarkdownCore/Sources/MarkdownCore/*.swift \
         "$src" \
         "$shim" \
         -o "$OUT/$target"

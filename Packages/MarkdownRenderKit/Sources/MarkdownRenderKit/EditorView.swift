@@ -87,9 +87,9 @@ public final class EditorController: NSObject {
     /// Loads text as the starting content (fresh undo history). Use once per document.
     public func load(text newText: String) {
         text = newText
-        guard isReady, let json = Self.jsString(newText) else { return }
+        guard isReady else { return }
         webView.evaluateJavaScript(
-            "window.mdeditInit(\(json), \(options.json))", completionHandler: nil)
+            "window.mdeditInit(\(jsLiteral(newText)), \(options.json))", completionHandler: nil)
     }
 
     /// Replaces the text from outside the editor (revert, external change) as a single
@@ -97,8 +97,9 @@ public final class EditorController: NSObject {
     public func setText(_ newText: String) {
         guard newText != text else { return }
         text = newText
-        guard isReady, let json = Self.jsString(newText) else { return }
-        webView.evaluateJavaScript("window.mdeditSetText(\(json))", completionHandler: nil)
+        guard isReady else { return }
+        webView.evaluateJavaScript(
+            "window.mdeditSetText(\(jsLiteral(newText)))", completionHandler: nil)
     }
 
     public func setOptions(_ newOptions: EditorOptions) {
@@ -213,11 +214,6 @@ public final class EditorController: NSObject {
         text = newText
         onTextChange(newText)
     }
-
-    private static func jsString(_ value: String) -> String? {
-        guard let data = try? JSONEncoder().encode(value) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
 }
 
 extension EditorController: WKNavigationDelegate {
@@ -227,9 +223,9 @@ extension EditorController: WKNavigationDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        let url = navigationAction.request.url
-        let allowed = url?.isFileURL == true && url?.lastPathComponent == "editor.html"
-        decisionHandler(allowed ? .allow : .cancel)
+        let page = RenderResources.url(forResource: "editor", withExtension: "html")
+        let allowed = navigationAction.request.url.map { RenderResources.isPage($0, page) }
+        decisionHandler(allowed == true ? .allow : .cancel)
     }
 }
 

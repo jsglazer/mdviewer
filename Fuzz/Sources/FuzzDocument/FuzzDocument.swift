@@ -1,30 +1,27 @@
 import Foundation
 
-/// Exercises mdviewDocument's UTF-8 decoding and text round-trip.
-///
-/// Mirrors mdviewDocument.init(configuration:):
-///   guard let data = ..., let string = String(data: data, encoding: .utf8)
+// build.sh compiles MarkdownCore's sources into the same module, where there is nothing to import.
+#if canImport(MarkdownCore)
+    import MarkdownCore
+#endif
+
+/// Exercises MarkdownText (reading and writing a document) and the WebView handoff.
 ///
 /// Invariants checked:
-///   - UTF-8 round-trip: re-encoding must produce identical bytes.
-///   - Unicode views are consistent (no crash on surrogate pairs / combining chars).
-///   - JSON encoding for WKWebView handoff does not crash.
+///   - The text given to the editor never contains a carriage return.
+///   - A file whose line endings are all `\n` is written back byte for byte.
+///   - Saving and reopening gives the same text.
+///   - jsLiteral produces a literal that decodes to the same text.
 public func fuzzDocument(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
     let data = Data(bytes: start, count: count)
+    guard let document = MarkdownText(data: data) else { return 0 }
 
-    if let text = String(data: data, encoding: .utf8) {
-        if let reEncoded = text.data(using: .utf8) {
-            precondition(reEncoded == data, "UTF-8 round-trip mismatch")
-        }
-        _ = text.unicodeScalars.count
-        _ = text.utf16.count
-        _ = text.count
-        _ = try? JSONEncoder().encode(text)
-    }
+    precondition(!document.text.utf8.contains(0x0D), "carriage return left in text")
+    let saved = document.encoded()
+    if !data.contains(0x0D) { precondition(saved == data, "round-trip mismatch") }
+    precondition(MarkdownText(data: saved)?.text == document.text, "reopened text differs")
 
-    _ = String(data: data, encoding: .utf16)
-    _ = String(data: data, encoding: .isoLatin1)
-    _ = String(data: data, encoding: .windowsCP1252)
-
+    let literal = Data(jsLiteral(document.text).utf8)
+    precondition((try? JSONDecoder().decode(String.self, from: literal)) == document.text)
     return 0
 }
