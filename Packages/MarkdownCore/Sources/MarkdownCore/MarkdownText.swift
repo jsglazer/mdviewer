@@ -74,6 +74,7 @@ public struct MarkdownText: Equatable {
             if byte != 0x0A || !afterReturn { bytes.append(byte == 0x0D ? 0x0A : byte) }
             afterReturn = byte == 0x0D
         }
+        // swiftlint:disable:next optional_data_string_conversion - already valid UTF-8
         return String(decoding: bytes, as: UTF8.self)
     }
 }
