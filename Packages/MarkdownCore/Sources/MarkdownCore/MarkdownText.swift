@@ -36,11 +36,19 @@ public struct MarkdownText: Equatable {
 
     /// The bytes written to disk: `text` with the original line endings and BOM.
     public func encoded() -> Data {
-        let body =
-            lineEnding == .lf
-            ? text : text.replacingOccurrences(of: "\n", with: lineEnding.rawValue)
         var data = hasByteOrderMark ? Self.bom : Data()
-        data.append(Data(body.utf8))
+        if lineEnding == .lf {
+            data.append(contentsOf: text.utf8)
+        } else {
+            // By byte, as in `normalized`.
+            let ending = Array(lineEnding.rawValue.utf8)
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(text.utf8.count)
+            for byte in text.utf8 {
+                if byte == 0x0A { bytes += ending } else { bytes.append(byte) }
+            }
+            data.append(contentsOf: bytes)
+        }
         return data
     }
 
@@ -55,9 +63,17 @@ public struct MarkdownText: Equatable {
         return next < bytes.endIndex && bytes[next] == 0x0A ? .crlf : .cr
     }
 
+    /// `string` with every `\r\n` and `\r` turned into `\n`. Works on bytes: Foundation's string
+    /// search skips a line break that is followed by a combining mark.
     public static func normalized(_ string: String) -> String {
         guard string.utf8.contains(0x0D) else { return string }
-        return string.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(string.utf8.count)
+        var afterReturn = false
+        for byte in string.utf8 {
+            if byte != 0x0A || !afterReturn { bytes.append(byte == 0x0D ? 0x0A : byte) }
+            afterReturn = byte == 0x0D
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }

@@ -16,9 +16,10 @@ public enum ImagePath {
     /// True when `file` is strictly inside `folder`. Compares whole path components, so
     /// `/docs-private` is not inside `/docs`.
     public static func contains(_ file: URL, in folder: URL) -> Bool {
-        let parent = folder.pathComponents
-        let child = file.pathComponents
+        // By byte: in a Swift String, "/" plus a combining mark is a single Character.
+        let parent = folder.path.utf8.split(separator: 0x2F).map(Array.init)
+        let child = file.path.utf8.split(separator: 0x2F).map(Array.init)
         return child.count > parent.count && Array(child.prefix(parent.count)) == parent
-            && !child.contains("..")
+            && !child.contains(Array("..".utf8))
     }
 }

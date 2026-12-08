@@ -43,7 +43,10 @@ final class CoreTests: XCTestCase {
     }
 
     func testTraversalIsRefused() {
-        for path in ["../secret.png", "sub/../../secret.png", "../docs-private/c.png", "", ".."] {
+        for path in [
+            "../secret.png", "\u{368}/../../secret.png", "sub/../../secret.png",
+            "../docs-private/c.png", "", "..",
+        ] {
             XCTAssertNil(ImagePath.resolve(path, in: docs), path)
         }
     }
@@ -122,6 +125,7 @@ final class CoreTests: XCTestCase {
         for source in [
             "", "a", "a\nb\n", "a\r\nb\r\n", "a\rb", "\u{FEFF}a\r\nb", "\u{FEFF}",
             "\u{FEFF}\u{FEFF}x",
+            "\r\u{34D}", "a\r\n\u{34D}b\r\n", "\u{368}",
         ] {
             let data = Data(source.utf8)
             let decoded = try XCTUnwrap(MarkdownText(data: data))

@@ -21,7 +21,8 @@ public func fuzzImagePath(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
     let prefix = baseDir.standardizedFileURL.resolvingSymlinksInPath().path + "/"
     for path in [input, input.removingPercentEncoding ?? input] {
         guard let resolved = ImagePath.resolve(path, in: baseDir) else { continue }
-        precondition(resolved.path.hasPrefix(prefix), "escaped baseDir: \(resolved.path)")
+        precondition(
+            resolved.path.utf8.starts(with: prefix.utf8), "escaped baseDir: \(resolved.path)")
         precondition(!resolved.path.components(separatedBy: "/").contains(".."))
     }
     return 0
